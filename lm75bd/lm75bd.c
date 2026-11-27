@@ -9,6 +9,11 @@
 
 /* LM75BD Registers (p.8) */
 #define LM75BD_REG_CONF 0x01U  /* Configuration Register (R/W) */
+#define LM75BD_REG_TEMP 0x00U /* Temperaure Register */
+#define LM75BD_TEMP_WRITE_BUFF_SIZE 1U
+#define LM75BD_TEMP_READ_BUFF_SIZE 2U
+#define LM75BD_TEMP_READ_BUFF_LSBIT_ZERO_SIZE 5U
+#define LM75BD_RESOLUTION 0.125f
 
 error_code_t lm75bdInit(lm75bd_config_t *config) {
   error_code_t errCode;
@@ -26,8 +31,25 @@ error_code_t lm75bdInit(lm75bd_config_t *config) {
 }
 
 error_code_t readTempLM75BD(uint8_t devAddr, float *temp) {
-  /* Implement this driver function */
+  // Plan: Think about failure codes. if temp is null or if dev addre is > 0x7F since i2c is always 7 bits
   
+  error_code_t errCode;
+
+  if (temp == NULL) return ERR_CODE_INVALID_ARG;
+
+  uint8_t pointerByte = LM75BD_REG_TEMP;
+  uint8_t rawTempArr[LM75BD_TEMP_READ_BUFF_SIZE] = {0};
+  RETURN_IF_ERROR_CODE(i2cSendTo(devAddr, &pointerByte, LM75BD_TEMP_WRITE_BUFF_SIZE));
+  RETURN_IF_ERROR_CODE(i2cReceiveFrom(devAddr, rawTempArr, LM75BD_TEMP_READ_BUFF_SIZE));
+
+  uint16_t rawTemp = rawTempArr[1] + (rawTempArr[0]<<8U); 
+  rawTemp = rawTemp >> LM75BD_TEMP_READ_BUFF_LSBIT_ZERO_SIZE;
+
+  float rawTempFloat = rawTemp;
+  if ((rawTemp&0x0400)==0x0400) {
+  rawTempFloat = rawTempFloat - 2048;
+  }
+  *temp = (rawTempFloat)*LM75BD_RESOLUTION;
   return ERR_CODE_SUCCESS;
 }
 
@@ -66,7 +88,7 @@ error_code_t writeConfigLM75BD(uint8_t devAddr, uint8_t osFaultQueueSize, uint8_
   buff[1] |= (osOperationMode << 1);
   buff[1] |= devOperationMode;
 
-  errCode = i2cSendTo(LM75BD_OBC_I2C_ADDR, buff, CONF_WRITE_BUFF_SIZE);
+  errCode = i2cSendTo(devAddr, buff, CONF_WRITE_BUFF_SIZE);
   if (errCode != ERR_CODE_SUCCESS) return errCode;
 
   return ERR_CODE_SUCCESS;
