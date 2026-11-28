@@ -43,53 +43,52 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 }
 
 void osHandlerLM75BD(void) {
-    float temp;
     thermal_mgr_event_t event = {.type = THERMAL_MGR_EVENT_CHECK_INTERRUPT};
-    error_code_t errCode = readTempLM75BD(LM75BD_OBC_I2C_ADDR,&temp);
-    if (errCode!=ERR_CODE_SUCCESS) {
-    LOG_ERROR_CODE(errCode);
-    }
-    thermalMgrSendEvent(&event);
+    error_code_t errCode;
+    LOG_IF_ERROR_CODE(thermalMgrSendEvent(&event));
 }
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   if (event==NULL) {return ERR_CODE_INVALID_ARG;}
+  if (thermalMgrQueueHandle==NULL) {return ERR_CODE_INVALID_STATE;}
   BaseType_t queueResult = xQueueSend(thermalMgrQueueHandle, event, 0);
   if (queueResult!=pdPASS) {
-  return ERR_CODE_UNKNOWN;
-    } else {
+  return ERR_CODE_QUEUE_FULL;
+    }
   return ERR_CODE_SUCCESS;
-}
 }
 
 
 static void thermalMgr(void *pvParameters) {
-  /* Implement this task */
+  lm75bd_config_t config = *(lm75bd_config_t*) pvParameters;
   while (1) {
     BaseType_t queueResult;
     thermal_mgr_event_t event;
-    queueResult = xQueueReceive(thermalMgrQueueHandle, &event, 0);
+    queueResult = xQueueReceive(thermalMgrQueueHandle, &event, portMAX_DELAY);
     if ( queueResult == pdPASS ) {
         if ( event.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD ) {
             float temp = 0.0f;
-            error_code_t errCode = readTempLM75BD(LM75BD_OBC_I2C_ADDR,&temp);
+            error_code_t errCode = readTempLM75BD(config.devAddr,&temp);
             if (errCode!=ERR_CODE_SUCCESS) {
                 LOG_ERROR_CODE(errCode);
             } else {
                 addTemperatureTelemetry(temp);
             }
           }
-        if ( event.type == THERMAL_MGR_EVENT_CHECK_INTERRUPT ) {
+        else if ( event.type == THERMAL_MGR_EVENT_CHECK_INTERRUPT ) {
             float temp = 0.0f;
-            error_code_t errCode = readTempLM75BD(LM75BD_OBC_I2C_ADDR,&temp);
+            error_code_t errCode = readTempLM75BD(config.devAddr,&temp);
             if (errCode!=ERR_CODE_SUCCESS) {
                 LOG_ERROR_CODE(errCode);
             } else {
-                if (temp>80.0f) {
+                if (temp>config.hysteresisThresholdCelsius) {
                 overTemperatureDetected();
                 } else {
                 safeOperatingConditions();
                 }
             }
+        } else {
+            error_code_t errCode = ERR_CODE_INVALID_QUEUE_MSG;
+            LOG_ERROR_CODE(errCode);
         }
       }
     }
