@@ -27,6 +27,20 @@ error_code_t lm75bdInit(lm75bd_config_t *config) {
 
 error_code_t readTempLM75BD(uint8_t devAddr, float *temp) {
   /* Implement this driver function */
+
+  i2cSendTo(devAddr, (uint8_t[]){0x00}, 1);
+
+  int16_t byte12;
+  i2cReceiveFrom(devAddr, (uint8_t *)&byte12, 2);
+
+  byte12 = ((uint16_t)byte12 << 8) | ((uint16_t)byte12 >> 8); // Swap bytes
+
+  byte12 = (byte12 >> 5) & 0x07FF;
+  if((byte12 & 0x0400) == 0x0400) {
+    byte12 |= 0xF800; // Sign extend
+  }
+  *temp = (float)byte12 * 0.125f;
+
   
   return ERR_CODE_SUCCESS;
 }
