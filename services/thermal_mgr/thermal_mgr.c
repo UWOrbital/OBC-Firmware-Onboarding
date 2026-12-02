@@ -44,17 +44,47 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   /* Send an event to the thermal manager queue */
 
+  xQueueSend(thermalMgrQueueHandle, event, 0);
+
   return ERR_CODE_SUCCESS;
 }
 
 void osHandlerLM75BD(void) {
   /* Implement this function */
+  thermal_mgr_event_t event;
+  event.type = INTERUPT_THING;
+  thermalMgrSendEvent(&event);
 }
 
 static void thermalMgr(void *pvParameters) {
   /* Implement this task */
+  lm75bd_config_t * config = (lm75bd_config_t*)pvParameters;
+
   while (1) {
-    
+    thermal_mgr_event_t therm;
+    if (xQueueReceive(thermalMgrQueueHandle, &therm, 0)) {
+      if (therm.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD) {
+
+        float temp = 0.0f;
+        error_code_t error_code = readTempLM75BD(config->devAddr, &temp);
+        if (error_code) {
+          printConsole("Something went wrong lol: %d\n", error_code); continue;
+        }
+
+        addTemperatureTelemetry(temp);
+
+      } else if (therm.type == INTERUPT_THING) {
+        float temp = 0.0f;
+        error_code_t error_code = readTempLM75BD(config->devAddr, &temp);
+        if (error_code) {
+          printConsole("Something went wrong lol: %d\n", error_code); continue;
+        }
+        
+        if (temp > config->hysteresisThresholdCelsius) overTemperatureDetected();
+        else safeOperatingConditions();
+
+      } 
+    }
   }
 }
 
