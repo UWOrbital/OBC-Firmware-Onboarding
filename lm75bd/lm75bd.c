@@ -26,6 +26,7 @@ error_code_t lm75bdInit(lm75bd_config_t *config) {
 }
 
 error_code_t readTempLM75BD(uint8_t devAddr, float *temp) {
+  if (!temp) return ERR_CODE_INVALID_ARG;
   /* Implement this driver function */
   uint8_t send_buf = 0b00000000;
   error_code_t error_code = i2cSendTo(devAddr, &send_buf, 1u);

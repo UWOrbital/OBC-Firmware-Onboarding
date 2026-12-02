@@ -43,8 +43,10 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   /* Send an event to the thermal manager queue */
+  if (!event) return ERR_CODE_INVALID_ARG;
+  if (!thermalMgrQueueHandle) ERR_CODE_INVALID_STATE;
 
-  xQueueSend(thermalMgrQueueHandle, event, 0);
+  if (xQueueSend(thermalMgrQueueHandle, event, 0) == errQUEUE_FULL) return ERR_CODE_QUEUE_FULL;
 
   return ERR_CODE_SUCCESS;
 }
