@@ -2,6 +2,7 @@
 #include "errors.h"
 #include "lm75bd.h"
 #include "console.h"
+#include "logging.h"
 
 #include <FreeRTOS.h>
 #include <os_task.h>
@@ -43,18 +44,68 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   /* Send an event to the thermal manager queue */
+  if (!event) {
+    LOG_ERROR_CODE(ERR_CODE_INVALID_ARG);
+    return ERR_CODE_INVALID_ARG;
+  }
+  if (!thermalMgrQueueHandle) {
+    LOG_ERROR_CODE(ERR_CODE_INVALID_STATE);
+    return ERR_CODE_INVALID_STATE;
+  }
+
+  if (xQueueSend(thermalMgrQueueHandle, event, 0) == errQUEUE_FULL) {
+    LOG_ERROR_CODE(ERR_CODE_QUEUE_FULL);
+    return ERR_CODE_QUEUE_FULL;
+  }
 
   return ERR_CODE_SUCCESS;
 }
 
 void osHandlerLM75BD(void) {
-  /* Implement this function */
+  error_code_t errCode;
+
+  thermal_mgr_event_t event;
+  event.type = THERMAL_MGR_EVENT_INTERRUPT_CMD;
+  LOG_IF_ERROR_CODE(thermalMgrSendEvent(&event));
 }
 
 static void thermalMgr(void *pvParameters) {
-  /* Implement this task */
+  error_code_t errCode;
+  if (!pvParameters) {
+    LOG_ERROR_CODE(ERR_CODE_INVALID_ARG);
+    vTaskDelete(NULL);
+    return;
+  }
+
+  lm75bd_config_t * config = (lm75bd_config_t*)pvParameters;
+
   while (1) {
-    
+
+    thermal_mgr_event_t therm;
+
+    if (xQueueReceive(thermalMgrQueueHandle, &therm, portMAX_DELAY) == pdPASS) {
+
+      if (therm.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD) {
+
+        float temp = 0.0f;
+        LOG_IF_ERROR_CODE(readTempLM75BD(config->devAddr, &temp));
+        if (errCode) continue;
+
+        addTemperatureTelemetry(temp);
+
+      } else if (therm.type == THERMAL_MGR_EVENT_INTERRUPT_CMD) {
+
+        float temp = 0.0f;
+        LOG_IF_ERROR_CODE(readTempLM75BD(config->devAddr, &temp));
+        if (errCode) continue;
+        
+        if (temp > config->hysteresisThresholdCelsius) overTemperatureDetected();
+        else safeOperatingConditions();
+
+      } else {
+        LOG_ERROR_CODE(ERR_CODE_INVALID_QUEUE_MSG);
+      }
+    }
   }
 }
 
