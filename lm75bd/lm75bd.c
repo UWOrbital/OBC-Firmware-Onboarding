@@ -9,6 +9,9 @@
 
 /* LM75BD Registers (p.8) */
 #define LM75BD_REG_CONF 0x01U  /* Configuration Register (R/W) */
+#define LM75BD_POINTER_TEMP   0x00U
+#define LM75BD_TEMP_SHIFT        5U
+#define LM75BD_TEMP_LSB_CELSIUS  0.125f
 
 error_code_t lm75bdInit(lm75bd_config_t *config) {
   error_code_t errCode;
@@ -26,21 +29,24 @@ error_code_t lm75bdInit(lm75bd_config_t *config) {
 }
 
 error_code_t readTempLM75BD(uint8_t devAddr, float *temp) {
-  if (!temp) return ERR_CODE_INVALID_ARG;
-  /* Implement this driver function */
-  uint8_t send_buf = 0b00000000;
-  error_code_t error_code = i2cSendTo(devAddr, &send_buf, 1u);
-  if (error_code) return error_code;
+  error_code_t errCode;
+
+  if (!temp) {
+    LOG_ERROR_CODE(ERR_CODE_INVALID_ARG);
+    return ERR_CODE_INVALID_ARG;
+  }
+
+  uint8_t send_buf = LM75BD_POINTER_TEMP;
+  RETURN_IF_ERROR_CODE(i2cSendTo(devAddr, &send_buf, 1u));
 
   uint16_t rec_buf = 0;
-  error_code = i2cReceiveFrom(devAddr, (uint8_t*)&rec_buf, 2u);
-  if (error_code) return error_code;
+  RETURN_IF_ERROR_CODE(i2cReceiveFrom(devAddr, (uint8_t*)&rec_buf, 2u));
 
   rec_buf = (rec_buf << 8u) | (rec_buf >> 8u);
 
-  int16_t temp_data = (int16_t)rec_buf >> 5u;
+  int16_t temp_data = (int16_t)rec_buf >> LM75BD_TEMP_SHIFT;
 
-  *temp = ((float)temp_data) * 0.125f;
+  *temp = ((float)temp_data) * LM75BD_TEMP_LSB_CELSIUS;
 
   return ERR_CODE_SUCCESS;
 }
