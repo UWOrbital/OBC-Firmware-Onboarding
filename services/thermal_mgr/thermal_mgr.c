@@ -2,6 +2,7 @@
 #include "errors.h"
 #include "lm75bd.h"
 #include "console.h"
+#include "logging.h"
 
 #include <FreeRTOS.h>
 #include <os_task.h>
@@ -44,18 +45,52 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   /* Send an event to the thermal manager queue */
 
+  if (event == NULL) {
+    return ERR_CODE_INVALID_ARG;
+  }
+
+  if (xQueueSend(thermalMgrQueueHandle, event, 0) != pdPASS) {
+    return ERR_CODE_QUEUE_FULL;
+  }
+  
+
   return ERR_CODE_SUCCESS;
 }
 
 void osHandlerLM75BD(void) {
   /* Implement this function */
+
+  thermal_mgr_event_t event;
+  event.type = THERMAL_MGR_EVENT_OS_INTERRUPT;
+  thermalMgrSendEvent(&event);
 }
 
 static void thermalMgr(void *pvParameters) {
   /* Implement this task */
+  thermal_mgr_event_t event;
+  error_code_t errCode;
   while (1) {
-    
-  }
+    if(xQueueReceive(thermalMgrQueueHandle,&event,portMAX_DELAY) == pdPASS )
+    {
+      float tempC;
+      errCode = readTempLM75BD(LM75BD_OBC_I2C_ADDR, &tempC);
+      if (errCode == ERR_CODE_SUCCESS){
+
+      switch (event.type) {
+        case THERMAL_MGR_EVENT_MEASURE_TEMP_CMD:
+            addTemperatureTelemetry(tempC);
+            break;
+        case THERMAL_MGR_EVENT_OS_INTERRUPT:
+          if (tempC > 75.0f) {
+            overTemperatureDetected();
+          } else {
+            safeOperatingConditions();
+          }
+          
+  }} else {LOG_ERROR_CODE(errCode);}
+} else {LOG_ERROR_CODE(ERR_CODE_INVALID_QUEUE_MSG);}
+
+}
 }
 
 void addTemperatureTelemetry(float tempC) {
