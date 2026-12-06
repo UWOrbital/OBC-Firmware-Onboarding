@@ -1,5 +1,7 @@
 name: PR Agent
 
+# Never add a checkout of the PR head to this file due to security risks
+
 on:
   pull_request_target:
     types: [opened, reopened, ready_for_review, synchronize]
@@ -10,20 +12,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: pr-agent-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   pr_agent:
-    if: (github.event_name == 'pull_request_target' && github.event.pull_request.draft == false && github.event.sender.type != 'Bot')
+    if: github.event.pull_request.draft == false && github.event.sender.type != 'Bot'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: PR Agent
-        uses: the-pr-agent/pr-agent@main
+        uses: the-pr-agent/pr-agent@v0.51.0
+        continue-on-error: true
         env:
           OPENROUTER__KEY: ${{ secrets.OPENROUTER_KEY }} # Currently linked to a FREE key in @noahsamuelw's openrouter account.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "false"
           github_action_config.auto_improve: "false"
+          github_action_config.handle_push_trigger: "true"
+          github_action_config.push_commands: "/review"
