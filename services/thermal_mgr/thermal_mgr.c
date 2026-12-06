@@ -2,6 +2,7 @@
 #include "errors.h"
 #include "lm75bd.h"
 #include "console.h"
+#include "logging.h"
 
 #include <FreeRTOS.h>
 #include <os_task.h>
@@ -41,41 +42,59 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 
 }
 
+void osHandlerLM75BD(void) {
+    thermal_mgr_event_t event = {.type = THERMAL_MGR_EVENT_CHECK_INTERRUPT};
+    error_code_t errCode;
+    LOG_IF_ERROR_CODE(thermalMgrSendEvent(&event));
+}
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
-  xQueueSend(thermalMgrQueueHandle, event, portMAX_DELAY);
+  if (event==NULL) {return ERR_CODE_INVALID_ARG;}
+  if (thermalMgrQueueHandle==NULL) {return ERR_CODE_INVALID_STATE;}
+  BaseType_t queueResult = xQueueSend(thermalMgrQueueHandle, event, 0);
+  if (queueResult!=pdPASS) {
+  return ERR_CODE_QUEUE_FULL;
+    }
   return ERR_CODE_SUCCESS;
 }
 
-void osHandlerLM75BD(void) {
-  thermal_mgr_event_t ev;
-  ev.type = THERMAL_MGR_EVENT_INTERUPT;
-  thermalMgrSendEvent(&ev);
-}
 
 static void thermalMgr(void *pvParameters) {
-  lm75bd_config_t *config = (lm75bd_config_t*)pvParameters;
-  int unused = 0;
+  lm75bd_config_t config = *(lm75bd_config_t*) pvParameters;
   while (1) {
+    BaseType_t queueResult;
     thermal_mgr_event_t event;
-    xQueueReceive(thermalMgrQueueHandle, &event, portMAX_DELAY);
-    if(event.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD){
-      float t;
-      readTempLM75BD(config->devAddr, &t);
-      addTemperatureTelemetry(t);
-    }
-    if(event.type == THERMAL_MGR_EVENT_INTERUPT){
-      float t;
-      readTempLM75BD(config->devAddr, &t);
-      if(t > 80) {
-        overTemperatureDetected();
+    queueResult = xQueueReceive(thermalMgrQueueHandle, &event, portMAX_DELAY);
+    if ( queueResult == pdPASS ) {
+        if ( event.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD ) {
+            float temp = 0.0f;
+            error_code_t errCode = readTempLM75BD(config.devAddr,&temp);
+            if (errCode!=ERR_CODE_SUCCESS) {
+                LOG_ERROR_CODE(errCode);
+            } else {
+                addTemperatureTelemetry(temp);
+            }
+          }
+        else if ( event.type == THERMAL_MGR_EVENT_CHECK_INTERRUPT ) {
+            float temp = 0.0f;
+            error_code_t errCode = readTempLM75BD(config.devAddr,&temp);
+            if (errCode!=ERR_CODE_SUCCESS) {
+                LOG_ERROR_CODE(errCode);
+            } else {
+                if (temp>config.hysteresisThresholdCelsius) {
+                overTemperatureDetected();
+                } else {
+                safeOperatingConditions();
+                }
+            }
+        } else {
+            error_code_t errCode = ERR_CODE_INVALID_QUEUE_MSG;
+            LOG_ERROR_CODE(errCode);
+        }
       }
-      else {
-        safeOperatingConditions();
-      }
     }
-    // TODO handle other events maybe
   }
-}
+
+
 void addTemperatureTelemetry(float tempC) {
   printConsole("Temperature telemetry: %f deg C\n", tempC);
 }
