@@ -141,6 +141,7 @@ hysteresis threshold, and logs an unknown event type.
 - Right-shifting a negative int16_t is fine with our compilers.
 - "if (...) { return ...; } else if (...)" is not a logic error.
 - 0x..U and 0x.. without U are both acceptable.
+- A "#define AI_USAGE true/false" line is intentional. Never comment on it.
 
 === CATALOGUE ===
 Format: ID | Severity | Flag when ... => Hint (the hint is the most you may reveal, you may reword this if desired)
