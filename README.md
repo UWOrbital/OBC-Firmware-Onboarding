@@ -64,3 +64,6 @@ Some of these rules don't apply in certain cases. Use your better judgement. To 
 8. Compile with all possible warnings active; all warnings should then be addressed before release of the software.
 9. Use the preprocessor sparingly
 10. Restrict functions to a single printed page
+
+### AI Usage
+You may use AI to understand concepts, syntax, error messages, or documentation (e.g. "how does I2C work?" or "what does an interrupt do?"), but not to write, fix, debug, or review any part of your solution. Don't paste challenge code into AI tools, and turn off AI autocomplete and agents (Copilot, Cursor, etc.) in this repo. Reviewers will ask you to explain your code, and submissions you can't explain won't be accepted. If you're stuck, ask a lead instead.
