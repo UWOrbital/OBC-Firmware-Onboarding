@@ -8,6 +8,7 @@
 #include <math.h>
 
 /* LM75BD Registers (p.8) */
+#define LM75BD_REG_TEMP 0x00U  /* Temperature Register (R) */
 #define LM75BD_REG_CONF 0x01U  /* Configuration Register (R/W) */
 
 error_code_t lm75bdInit(lm75bd_config_t *config) {
@@ -25,9 +26,26 @@ error_code_t lm75bdInit(lm75bd_config_t *config) {
   return ERR_CODE_SUCCESS;
 }
 
+/* Temperature register (p.8): 11-bit two's complement, left-justified in 16 bits, 0.125 C per LSB */
+#define LM75BD_TEMP_UNUSED_LSBS 5U
+#define LM75BD_TEMP_RESOLUTION_C 0.125f
+
 error_code_t readTempLM75BD(uint8_t devAddr, float *temp) {
-  /* Implement this driver function */
-  
+  if (temp == NULL) {
+    return ERR_CODE_INVALID_ARG;
+  }
+
+  error_code_t errCode;
+  uint8_t regAddr = LM75BD_REG_TEMP;
+  uint8_t rxBuff[2] = {0};
+
+  RETURN_IF_ERROR_CODE(i2cSendTo(devAddr, &regAddr, sizeof(regAddr)));
+  RETURN_IF_ERROR_CODE(i2cReceiveFrom(devAddr, rxBuff, sizeof(rxBuff)));
+
+  /* Cast to int16_t before shifting so the sign bit is kept */
+  int16_t rawTemp = (int16_t)((rxBuff[0] << 8) | rxBuff[1]);
+  *temp = (rawTemp >> LM75BD_TEMP_UNUSED_LSBS) * LM75BD_TEMP_RESOLUTION_C;
+
   return ERR_CODE_SUCCESS;
 }
 
