@@ -26,8 +26,18 @@ error_code_t lm75bdInit(lm75bd_config_t *config) {
 }
 
 error_code_t readTempLM75BD(uint8_t devAddr, float *temp) {
-  /* Implement this driver function */
-  
+  //copied from noah lol
+  uint8_t p = 0;
+  uint8_t buf[2];
+  error_code_t e;
+  i2cSendTo(devAddr, &p, 1);
+  e = i2cReceiveFrom(devAddr, buf, 2);
+
+  int raw = (buf[0]<<8 | buf[1]) >> 5;
+  //if (raw & 0x400) raw = raw - 2048;   // not sure if needed??
+  if (raw > 1024) raw = raw - 2048;
+  *temp = raw * 0.125;
+  printf("temp is %f\n", *temp);
   return ERR_CODE_SUCCESS;
 }
 
