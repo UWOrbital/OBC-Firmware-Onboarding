@@ -42,22 +42,40 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 }
 
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
-  /* Send an event to the thermal manager queue */
-
+  xQueueSend(thermalMgrQueueHandle, event, portMAX_DELAY);
   return ERR_CODE_SUCCESS;
 }
 
 void osHandlerLM75BD(void) {
-  /* Implement this function */
+  thermal_mgr_event_t ev;
+  ev.type = THERMAL_MGR_EVENT_INTERUPT;
+  thermalMgrSendEvent(&ev);
 }
 
 static void thermalMgr(void *pvParameters) {
-  /* Implement this task */
+  lm75bd_config_t *config = (lm75bd_config_t*)pvParameters;
+  int unused = 0;
   while (1) {
-    
+    thermal_mgr_event_t event;
+    xQueueReceive(thermalMgrQueueHandle, &event, portMAX_DELAY);
+    if(event.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD){
+      float t;
+      readTempLM75BD(config->devAddr, &t);
+      addTemperatureTelemetry(t);
+    }
+    if(event.type == THERMAL_MGR_EVENT_INTERUPT){
+      float t;
+      readTempLM75BD(config->devAddr, &t);
+      if(t > 80) {
+        overTemperatureDetected();
+      }
+      else {
+        safeOperatingConditions();
+      }
+    }
+    // TODO handle other events maybe
   }
 }
-
 void addTemperatureTelemetry(float tempC) {
   printConsole("Temperature telemetry: %f deg C\n", tempC);
 }
