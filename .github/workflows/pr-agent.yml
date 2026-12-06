@@ -15,10 +15,7 @@ concurrency:
 
 jobs:
   pr_agent:
-    if: >-
-      (github.event_name == 'pull_request_target' &&
-       github.event.pull_request.draft == false &&
-       github.event.sender.type != 'Bot')
+    if: (github.event_name == 'pull_request_target' && github.event.pull_request.draft == false && github.event.sender.type != 'Bot')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
