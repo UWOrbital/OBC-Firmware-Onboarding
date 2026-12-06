@@ -29,6 +29,7 @@ jobs:
         env:
           OPENROUTER__KEY: ${{ secrets.OPENROUTER_KEY }} # Currently linked to a FREE key in @noahsamuelw's openrouter account.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_AGENT_CONFIG_BRANCH: noahsamuelw/improve-onboarding   # TEMP
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "false"
           github_action_config.auto_improve: "false"
