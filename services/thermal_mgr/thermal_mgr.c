@@ -43,18 +43,52 @@ void initThermalSystemManager(lm75bd_config_t *config) {
 
 error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   /* Send an event to the thermal manager queue */
+  if(event == NULL) return ERR_CODE_INVALID_ARG;
+  if(thermalMgrQueueHandle == NULL) return ERR_CODE_INVALID_STATE;
 
+  if(xQueueSend(thermalMgrQueueHandle, event, portMAX_DELAY) != pdPASS) {
+    return ERR_CODE_QUEUE_FULL;
+  }
+  
   return ERR_CODE_SUCCESS;
 }
 
 void osHandlerLM75BD(void) {
   /* Implement this function */
+  thermal_mgr_event_t newEvent = {.type = THERMAL_MGR_EVENT_OS_INTERRUPT};
+  BaseType_t taskWoken = pdFALSE;
+
+  xQueueSendToFrontFromISR(thermalMgrQueueHandle, &newEvent, &taskWoken);
+
+  portYIELD_FROM_ISR(taskWoken);
+
+
 }
 
 static void thermalMgr(void *pvParameters) {
   /* Implement this task */
+  lm75bd_config_t* config = (lm75bd_config_t *) pvParameters;
+  float temp;
+  thermal_mgr_event_t event;
+
   while (1) {
-    
+    if(xQueueReceive(thermalMgrQueueHandle, & (event), portMAX_DELAY) == pdPASS) {
+      if(readTempLM75BD(config->devAddr, &temp) != ERR_CODE_SUCCESS) {
+        printConsole("fail to read LM75BD temperature\n");
+        continue;
+      }
+      if(event.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD) {
+        addTemperatureTelemetry(temp);
+      }
+
+      if(event.type == THERMAL_MGR_EVENT_OS_INTERRUPT) {
+        if(temp > config->hysteresisThresholdCelsius) {
+          overTemperatureDetected();
+        }else {
+          safeOperatingConditions();
+        }
+      }
+    }
   }
 }
 
