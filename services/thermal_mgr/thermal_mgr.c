@@ -2,6 +2,7 @@
 #include "errors.h"
 #include "lm75bd.h"
 #include "console.h"
+#include "logging.h"
 
 #include <FreeRTOS.h>
 #include <os_task.h>
@@ -46,7 +47,7 @@ error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   if(event == NULL) return ERR_CODE_INVALID_ARG;
   if(thermalMgrQueueHandle == NULL) return ERR_CODE_INVALID_STATE;
 
-  if(xQueueSend(thermalMgrQueueHandle, event, portMAX_DELAY) != pdPASS) {
+  if(xQueueSend(thermalMgrQueueHandle, event, (TickType_t) 0) != pdPASS) {
     return ERR_CODE_QUEUE_FULL;
   }
   
@@ -73,8 +74,9 @@ static void thermalMgr(void *pvParameters) {
 
   while (1) {
     if(xQueueReceive(thermalMgrQueueHandle, & (event), portMAX_DELAY) == pdPASS) {
-      if(readTempLM75BD(config->devAddr, &temp) != ERR_CODE_SUCCESS) {
-        printConsole("fail to read LM75BD temperature\n");
+      error_code_t err_code = readTempLM75BD(config->devAddr, &temp);
+      if(err_code != ERR_CODE_SUCCESS) {
+        LOG_ERROR_CODE(err_code);
         continue;
       }
       if(event.type == THERMAL_MGR_EVENT_MEASURE_TEMP_CMD) {
