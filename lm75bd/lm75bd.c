@@ -27,6 +27,30 @@ error_code_t lm75bdInit(lm75bd_config_t *config) {
 
 error_code_t readTempLM75BD(uint8_t devAddr, float *temp) {
   /* Implement this driver function */
+  if(temp == NULL) {
+    return ERR_CODE_INVALID_ARG;
+  }
+  uint8_t temp_pointer = 0x00u;
+
+  error_code_t sendError = i2cSendTo(devAddr, &temp_pointer, 1u);
+
+  if(sendError != ERR_CODE_SUCCESS) return sendError;
+
+  uint8_t buf[2] = {0};
+
+  error_code_t receiveError = i2cReceiveFrom(devAddr, buf, 2u);
+
+  if(receiveError != ERR_CODE_SUCCESS) return receiveError;
+
+  uint16_t combined = ((buf[0] << 8) | buf[1]);
+
+  combined &= 0xFFE0; // forces the last five digits to be zero
+
+  int16_t signed_combined = (int16_t)combined; // first digit is 1 -> negative
+
+  signed_combined /= (1 << 5); // get rid of the last five digits
+
+  *temp = signed_combined * 0.125f; // last three digits are decimals
   
   return ERR_CODE_SUCCESS;
 }
