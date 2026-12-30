@@ -47,23 +47,21 @@ error_code_t thermalMgrSendEvent(thermal_mgr_event_t *event) {
   if(event == NULL) return ERR_CODE_INVALID_ARG;
   if(thermalMgrQueueHandle == NULL) return ERR_CODE_INVALID_STATE;
 
-  if(xQueueSend(thermalMgrQueueHandle, event, (TickType_t) 0) != pdPASS) {
+  BaseType_t taskWoken = pdFALSE;
+
+  if(xQueueSendFromISR(thermalMgrQueueHandle, event, &taskWoken) != pdPASS) {
     return ERR_CODE_QUEUE_FULL;
   }
   
+  portYIELD_FROM_ISR(taskWoken);
   return ERR_CODE_SUCCESS;
 }
 
 void osHandlerLM75BD(void) {
   /* Implement this function */
   thermal_mgr_event_t newEvent = {.type = THERMAL_MGR_EVENT_OS_INTERRUPT};
-  BaseType_t taskWoken = pdFALSE;
 
-  xQueueSendToFrontFromISR(thermalMgrQueueHandle, &newEvent, &taskWoken);
-
-  portYIELD_FROM_ISR(taskWoken);
-
-
+  thermalMgrSendEvent(&newEvent);
 }
 
 static void thermalMgr(void *pvParameters) {
